@@ -194,7 +194,9 @@ type WindowOptions struct {
 	// frameless window given one with the corners of its own windows,
 	// whatever the radius. On Windows 10 and Linux, whose windows keep
 	// square corners, a Transparent frameless window's native UI cuts its
-	// frames to the radius itself.
+	// frames to the radius itself, as does, on Linux, a Transparent one
+	// with a hidden title bar (TitleBarHidden, TitleBarHiddenInset), which
+	// the window manager does not decorate.
 	CornerRadius int
 	// Opacity of the window between 0 and 1 (default 1).
 	Opacity float64
