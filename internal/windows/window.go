@@ -231,10 +231,7 @@ func (b *Backend) NewWindow(o *platform.WindowOptions, h platform.WindowHandler)
 		return nil, errors.New("mygo: cannot create a window")
 	}
 	b.windows[w.hwnd] = w
-	if o.Panel || o.Frameless && o.CornerRadius > 0 {
-		// Windows 11 gives tool windows the small corners of menus, and
-		// frameless windows none: rounded, they take its own corners,
-		// whatever the radius.
+	if w.roundsCorners(o.Resizable) {
 		w.roundFlyout()
 	}
 	if o.Flyout != nil {
@@ -347,6 +344,9 @@ func (w *window) styles() (style, ex uint32) {
 	if !o.Focusable {
 		ex |= wsExNoActivate
 	}
+	if w.drawsAll(o.Resizable) {
+		style = style&^wsCaption | wsPopup
+	}
 	if o.Panel {
 		// Out of the taskbar and Alt+Tab, on whichever virtual desktop
 		// is current as it shows, and above other apps' windows. Without
@@ -359,6 +359,55 @@ func (w *window) styles() (style, ex uint32) {
 		ex |= wsExNoRedirect
 	}
 	return style, ex
+}
+
+// drawsAll reports a window that shows nothing of the system's around
+// what it draws: frameless, without a shadow, rounded corners or a size
+// the user changes, as a button or a badge over other apps' windows, which
+// takes the shape and the size of its content. It is a popup (WS_POPUP):
+// Windows gives every overlapped window a caption (WS_CAPTION), even one
+// whose style has none, and keeps a window with a caption at least as
+// large as the caption and its buttons, 136 by 39 pixels at 100%,
+// whatever WM_GETMINMAXINFO answers. Nor does a panel take Windows 11's
+// rounded corners (roundsCorners), which come with a border and a shadow.
+func (w *window) drawsAll(resizable bool) bool {
+	o := w.opts
+	return w.frameless && !w.shadow && !resizable && o.CornerRadius <= 0 && o.Flyout == nil
+}
+
+// roundsCorners reports whether DWM rounds the window's corners. Windows
+// 11 gives tool windows the small corners of menus, and frameless windows
+// none: rounded, they take its own corners, whatever the radius.
+func (w *window) roundsCorners(resizable bool) bool {
+	o := w.opts
+	return o.Panel && !w.drawsAll(resizable) || o.Frameless && o.CornerRadius > 0
+}
+
+// fitStyle makes the window a popup while it draws all it shows, and
+// gives it its caption back, and a panel its corners, once a shadow or
+// borders to resize it by make it show the system's frame again.
+func (w *window) fitStyle() {
+	if w.opts.Flyout != nil || w.fullScreen {
+		return
+	}
+	resizable := w.IsResizable()
+	popup := w.drawsAll(resizable)
+	if popup == w.hasStyle(wsPopup) {
+		return
+	}
+	style := windowLong(w.hwnd, gwlStyle)
+	if popup {
+		style = style&^wsCaption | wsPopup
+	} else {
+		style = style&^wsPopup | wsCaption
+	}
+	setWindowLong(w.hwnd, gwlStyle, style)
+	pref := int32(dwmwcpDefault)
+	if w.roundsCorners(resizable) {
+		pref = dwmwcpRound
+	}
+	procDwmSetWindowAttribute.Call(w.hwnd, dwmwaWindowCornerPreference, uintptr(unsafe.Pointer(&pref)), 4)
+	procSetWindowPos.Call(w.hwnd, 0, 0, 0, 0, 0, swpNoMove|swpNoSize|swpNoZOrder|swpNoActivate|swpFrameChanged)
 }
 
 // placeInitially sizes and positions a new window, in the DPI of the
@@ -1210,6 +1259,7 @@ func (w *window) SetResizable(v bool) {
 		bits |= wsMaximizeBox
 	}
 	w.setStyle(bits, v)
+	w.fitStyle()
 	if w.captionless() && w.shadow && w.opts.Flyout == nil {
 		// Without borders, the window needs its frame extended for its
 		// shadow, which with borders it may not have (frameBorder).
@@ -1362,7 +1412,7 @@ func (w *window) CornerRadius() float64 {
 	if w.host != nil || !windows11() || w.fullScreen || w.IsMaximized() {
 		return 0
 	}
-	if w.frameless && !w.opts.Panel && w.opts.CornerRadius <= 0 {
+	if w.frameless && !w.roundsCorners(w.IsResizable()) {
 		return 0
 	}
 	return 8
@@ -1554,6 +1604,7 @@ func (w *window) updateLayered() {
 // along the top of the client area.
 func (w *window) SetHasShadow(v bool) {
 	w.shadow = v
+	w.fitStyle()
 	w.applyTransparentFramePolicy()
 	if !w.captionless() || w.vibrancy != "" {
 		return
