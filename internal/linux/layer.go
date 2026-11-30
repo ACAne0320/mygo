@@ -42,7 +42,8 @@ const (
 	edgeLeft = 0 // GtkLayerShellEdge
 	edgeTop  = 2
 
-	keyboardExclusive = 1 // GtkLayerShellKeyboardMode
+	keyboardNone      = 0 // GtkLayerShellKeyboardMode
+	keyboardExclusive = 1
 	keyboardOnDemand  = 2
 )
 
@@ -119,25 +120,40 @@ func (w *window) initOverlay() bool {
 
 // layerKeyboard asks for the keyboard of a layer surface as it shows,
 // or not, as ShowInactive shows it. Compositors give the keyboard to a
-// surface that asks for it alone (exclusive), not to one that would take
-// it on demand, which only a click on it gets, and Sway takes it back from
+// surface that asks for it alone (exclusive), and Sway takes it back from
 // a surface that goes from one to the other: a panel keeps the keyboard
-// while it shows, as launchers do, which blurs it only as it hides.
-// Before gtk-layer-shell 0.6, a panel always asks for it. An overlay never
-// asks for it: it takes it on demand, or not at all before 0.6, so that the
-// app under it keeps the keyboard.
+// while it shows, as launchers do, which blurs it only as it hides. An
+// overlay never asks for it: it takes it on demand, so that the app under
+// it keeps the keyboard. KWin activates a surface that would take the
+// keyboard on demand as it maps, so one that shows inactive takes none
+// until the first press on it (layerPressed). Before gtk-layer-shell 0.6,
+// a panel asks for it as it shows, and an overlay never takes it.
 func (w *window) layerKeyboard(take bool) {
+	w.layerWaits = !take
 	switch {
-	case w.overlay && gtkLayerSetKeyboardMode == nil:
-		gtkLayerSetKeyboardInteractivity(w.win, false)
+	case gtkLayerSetKeyboardMode == nil:
+		gtkLayerSetKeyboardInteractivity(w.win, take && !w.overlay)
+	case !take:
+		gtkLayerSetKeyboardMode(w.win, keyboardNone)
 	case w.overlay:
 		gtkLayerSetKeyboardMode(w.win, keyboardOnDemand)
-	case gtkLayerSetKeyboardMode == nil:
-		gtkLayerSetKeyboardInteractivity(w.win, true)
-	case take:
-		gtkLayerSetKeyboardMode(w.win, keyboardExclusive)
 	default:
+		gtkLayerSetKeyboardMode(w.win, keyboardExclusive)
+	}
+}
+
+// layerPressed lets a layer surface shown inactive take the keyboard, as a
+// press on any other window gives it, once the user presses on it.
+func (w *window) layerPressed() {
+	if !w.layerWaits {
+		return
+	}
+	w.layerWaits = false
+	switch {
+	case gtkLayerSetKeyboardMode != nil:
 		gtkLayerSetKeyboardMode(w.win, keyboardOnDemand)
+	case !w.overlay:
+		gtkLayerSetKeyboardInteractivity(w.win, true)
 	}
 }
 
