@@ -383,6 +383,29 @@ func (w *window) roundsCorners(resizable bool) bool {
 	return o.Panel && !w.drawsAll(resizable) || o.Frameless && o.CornerRadius > 0
 }
 
+// keepSizeLimits holds a popup (drawsAll) within its minimum and maximum
+// sizes, which DefWindowProc applies (WM_GETMINMAXINFO) only to windows
+// with a caption or borders to resize by.
+func (w *window) keepSizeLimits(pos *windowPos) {
+	if pos.Flags&swpNoSize != 0 || w.fullScreen || w.opts.Flyout != nil || !w.hasStyle(wsPopup) || w.hasStyle(wsThickFrame) {
+		return
+	}
+	dpi := dpiOf(w.hwnd)
+	pos.CX = clampPx(pos.CX, w.minW, w.maxW, dpi)
+	pos.CY = clampPx(pos.CY, w.minH, w.maxH, dpi)
+}
+
+// clampPx holds v within min and max DIPs at dpi, 0 meaning no limit.
+func clampPx(v int32, min, max, dpi int) int32 {
+	if max > 0 && v > toPx(max, dpi) {
+		v = toPx(max, dpi)
+	}
+	if min > 0 && v < toPx(min, dpi) {
+		v = toPx(min, dpi)
+	}
+	return v
+}
+
 // fitStyle makes the window a popup while it draws all it shows, and
 // gives it its caption back, and a panel its corners, once a shadow or
 // borders to resize it by make it show the system's frame again.
@@ -809,6 +832,7 @@ func (w *window) message(m uint32, wp, lp uintptr) (uintptr, bool) {
 			w.surface.showing()
 		}
 		w.maximizeInWorkArea(pos)
+		w.keepSizeLimits(pos)
 		if !w.movable {
 			pos.Flags |= swpNoMove
 		}
@@ -1508,6 +1532,7 @@ func (w *window) setFullScreen(v bool, byApp bool) {
 		w.attachMenu()
 		procSetWindowPlacement.Call(w.hwnd, uintptr(unsafe.Pointer(&w.saved.placement)))
 		procSetWindowPos.Call(w.hwnd, 0, 0, 0, 0, 0, swpNoMove|swpNoSize|swpNoZOrder|swpFrameChanged)
+		w.fitStyle() // to a shadow given or taken in full screen
 	}
 	w.reframing = false
 	kind := uintptr(sizeRestored)
