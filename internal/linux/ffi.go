@@ -431,6 +431,8 @@ var (
 	gtkWindowHandleSetChild                 func(h, w ptr)
 	gtkCSSProviderNew                       func() ptr
 	gtkCSSProviderLoadFromString            func(p ptr, css *byte) // 4.12
+	gtkCSSProviderLoadNamed                 func(p ptr, name, variant *byte)
+	gtkCSSProviderToString                  func(p ptr) ptr
 	gtkStyleContextAddProviderForDisplay    func(d, provider ptr, priority uint32)
 	gtkStyleContextRemoveProviderForDisplay func(d, provider ptr)
 	gtkSettingsGetDefault                   func() ptr
@@ -945,6 +947,8 @@ func load() error {
 	mustBind(t, &gtkWindowHandleSetChild, "gtk_window_handle_set_child")
 	mustBind(t, &gtkCSSProviderNew, "gtk_css_provider_new")
 	mustBind(t, &gtkCSSProviderLoadFromString, "gtk_css_provider_load_from_string")
+	mustBind(t, &gtkCSSProviderLoadNamed, "gtk_css_provider_load_named")
+	mustBind(t, &gtkCSSProviderToString, "gtk_css_provider_to_string")
 	mustBind(t, &gtkStyleContextAddProviderForDisplay, "gtk_style_context_add_provider_for_display")
 	mustBind(t, &gtkStyleContextRemoveProviderForDisplay, "gtk_style_context_remove_provider_for_display")
 	mustBind(t, &gtkSettingsGetDefault, "gtk_settings_get_default")

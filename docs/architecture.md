@@ -615,6 +615,15 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
   `platform.StyleBackend`, which only Linux and the fake backend
   implement, so apps that never set a sheet do not link it; one set on the
   main goroutine before `Run` waits in `pendingGTKCSS` until `Init`.
+- While the app chooses light or dark, the colors its theme names for that
+  appearance (`syncThemeColors`, `themecolors.go`) are a provider of their
+  own at `GTK_STYLE_PROVIDER_PRIORITY_USER`, above the user's `gtk.css`,
+  whose colors may be the desktop's scheme (KDE's `colors.css` for
+  Breeze), and under the app's sheet, which `raiseStyleSheet` adds again
+  after them. They are the `@define-color` rules of the theme's variant as
+  `gtk_css_provider_load_named` loads it and `gtk_css_provider_to_string`
+  writes it out, loaded again only when the theme or the appearance
+  changes.
 - `WEBKIT_DISABLE_DMABUF_RENDERER=1` is set before GTK starts unless the
   user set it, which avoids blank webviews on NVIDIA drivers, VMs and
   containers, at the cost of drawing pages on the CPU. `App.SetDMABUFRenderer`

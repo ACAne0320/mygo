@@ -11,8 +11,9 @@ import (
 
 // The app's style sheet (Theme.SetGTKCSS) is a provider of its own, for
 // the default display, at GTK_STYLE_PROVIDER_PRIORITY_USER: above the
-// theme's and MyGo's own (styleOnce), and above the user's gtk.css, which
-// has that priority too but was added first. Only apps that set a sheet
+// theme's and MyGo's own (styleOnce), and above the user's gtk.css and the
+// theme's colors of the app's appearance (syncThemeColors), which have that
+// priority too but were added first. Only apps that set a sheet
 // reach SetStyleSheet: the core calls it through platform.StyleBackend.
 
 const (
@@ -78,4 +79,14 @@ func (b *Backend) SetStyleSheet(css string) error {
 	}
 	styleProvider = provider
 	return nil
+}
+
+// raiseStyleSheet puts the app's sheet back above the providers of the
+// user's priority added after it.
+func raiseStyleSheet(display ptr) {
+	if styleProvider == 0 {
+		return
+	}
+	gtkStyleContextRemoveProviderForDisplay(display, styleProvider)
+	gtkStyleContextAddProviderForDisplay(display, styleProvider, priorityUser)
 }

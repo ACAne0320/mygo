@@ -3,6 +3,9 @@
 package e2e
 
 import (
+	"os"
+	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -97,4 +100,84 @@ func TestGTKCSS(t *testing.T) {
 func gtkCSSBeforeRun() (applied func() bool) {
 	err := mygo.Theme.SetGTKCSS(`windowcontrols button > image { min-width: 32px; min-height: 32px; padding: 0; }`)
 	return func() bool { return err == nil && linux.TestTitleBarStyle().Button == [2]int{32, 32} }
+}
+
+func titleSymbolColor(w *mygo.Window, name string) (color string) {
+	mygo.RunOnMain(func() { color = linux.TestTitleButtonColor(w.NativeHandle(), name) })
+	return color
+}
+
+// titleColorsTheme is a theme that names the color of its title buttons
+// anew in its dark variant, as Breeze does, and titleColorsUser a user's
+// gtk.css that names it for the desktop's light scheme, as KDE's
+// colors.css does.
+const (
+	titleColorsLight = "rgb(0,0,255)"
+	titleColorsDark  = "rgb(0,255,0)"
+	titleColorsUser  = "rgb(255,0,0)"
+	titleColorsApp   = "rgb(1,2,3)"
+)
+
+// The title buttons take the colors the theme names for the appearance
+// the app sets, over those the user's gtk.css names for the desktop's, and
+// the user's again while the app follows the desktop. The app's own sheet
+// still comes above (#3701).
+func TestTitleButtonColors(t *testing.T) {
+	if os.Getenv("MYGO_E2E_TITLE_COLORS") == "" {
+		data, config := t.TempDir(), t.TempDir()
+		theme := filepath.Join(data, "themes", "MyGoTitleColors", "gtk-4.0")
+		sheet := func(color string) string {
+			return "@define-color title_test " + color + ";\nwindowcontrols button { color: @title_test; }\n"
+		}
+		for path, css := range map[string]string{
+			filepath.Join(theme, "gtk.css"):                  sheet(titleColorsLight),
+			filepath.Join(theme, "gtk-dark.css"):             sheet(titleColorsDark),
+			filepath.Join(config, "gtk-4.0", "gtk.css"):      "@define-color title_test " + titleColorsUser + ";\n",
+			filepath.Join(config, "gtk-4.0", "settings.ini"): "[Settings]\ngtk-theme-name=MyGoTitleColors\n",
+		} {
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte(css), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		// The helper's waits have their guard, after which it fails and
+		// says what it waited for.
+		cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestTitleButtonColors$", "-test.v")
+		cmd.Env = append(os.Environ(), "MYGO_E2E_TITLE_COLORS=1", "XDG_DATA_HOME="+data, "XDG_CONFIG_HOME="+config)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Errorf("%v:\n%s", err, out)
+		}
+		return
+	}
+	w := newWindow(t, mygo.WindowOptions{Width: 400, Height: 300, TitleBarStyle: mygo.TitleBarHidden,
+		Content: ui.View(func() { ui.Text("Title colors") })})
+	var names []string
+	eventually(t, "title buttons", func() bool { names, _ = titleButtons(w); return len(names) > 0 })
+	button := names[len(names)-1]
+	defer mygo.Theme.SetSource(mygo.Theme.Source())
+	t.Cleanup(func() { _ = mygo.Theme.SetGTKCSS("") })
+	colorIs := func(when, want string) {
+		t.Helper()
+		var got string
+		if !wait.Poll(func() bool { got = titleSymbolColor(w, button); return got == want }) {
+			t.Errorf("%s: the %s button is %s, want %s", when, button, got, want)
+		}
+	}
+	colorIs("following the desktop", titleColorsUser)
+	mygo.Theme.SetSource(mygo.ThemeDark)
+	colorIs("dark", titleColorsDark)
+	mygo.Theme.SetSource(mygo.ThemeLight)
+	colorIs("light", titleColorsLight)
+	if err := mygo.Theme.SetGTKCSS("@define-color title_test " + titleColorsApp + ";"); err != nil {
+		t.Fatal(err)
+	}
+	mygo.Theme.SetSource(mygo.ThemeDark)
+	colorIs("dark with the app's sheet", titleColorsApp)
+	if err := mygo.Theme.SetGTKCSS(""); err != nil {
+		t.Fatal(err)
+	}
+	mygo.Theme.SetSource(mygo.ThemeSystem)
+	colorIs("following the desktop again", titleColorsUser)
 }

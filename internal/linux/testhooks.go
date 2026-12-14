@@ -719,6 +719,24 @@ func TestTitleButtons(handle uintptr) []string {
 	return names
 }
 
+// TestTitleButtonColor returns the color GTK draws a title button's
+// symbol in, as rgb(r,g,b), or "" without that button.
+func TestTitleButtonColor(handle uintptr, name string) string {
+	var widgetColor func(widget ptr, color *gdkRGBA) // GTK 4.10
+	if !bind(libGTK, &widgetColor, "gtk_widget_get_color") {
+		return ""
+	}
+	names, buttons := titleButtons(windowByHandle(handle))
+	for i, n := range names {
+		if n == name {
+			var c gdkRGBA
+			widgetColor(buttons[i], &c)
+			return fmt.Sprintf("rgb(%d,%d,%d)", int(math.Round(float64(c.R*255))), int(math.Round(float64(c.G*255))), int(math.Round(float64(c.B*255))))
+		}
+	}
+	return ""
+}
+
 // TestPressTitleButton clicks one of them.
 func TestPressTitleButton(handle uintptr, name string) bool {
 	loadMenus() // gtk_widget_activate

@@ -1609,6 +1609,10 @@ if err := mygo.Theme.SetGTKCSS(flatFrame); err != nil {
 - GTK takes the sheet at the user's priority
   (`GTK_STYLE_PROVIDER_PRIORITY_USER`): its rules win over the theme's,
   MyGo's own and those of the user's `~/.config/gtk-4.0/gtk.css`.
+- While the app sets light or dark (`Theme.SetSource`), the colors its
+  theme names for that appearance come above the user's `gtk.css`, which
+  may name them for the desktop's: KDE's `colors.css` does for Breeze. The
+  user's other rules stay, and the app's sheet still wins.
 - Another call replaces the sheet, as a switch of the app's theme does, and
   `""` removes it. A sheet that does not parse returns GTK's error, with
   where it is, and the sheet set before stays.

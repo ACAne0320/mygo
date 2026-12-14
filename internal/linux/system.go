@@ -27,7 +27,10 @@ var (
 )
 
 func initSystemCallbacks() {
-	cbThemeChanged = purego.NewCallback(func(a, b, data ptr) { theBackend.h.ThemeChanged() })
+	cbThemeChanged = purego.NewCallback(func(a, b, data ptr) {
+		syncThemeColors(gtkSettingsGetDefault()) // the theme may be another
+		theBackend.h.ThemeChanged()
+	})
 	// items-changed of the display's list of monitors.
 	cbMonitorsChanged = purego.NewCallback(func(list ptr, position, removed, added uint32, data ptr) {
 		theBackend.h.DisplaysChanged()
@@ -559,6 +562,7 @@ func (t theme) SetSource(source string) {
 	} else {
 		followSystemScheme(settings)
 	}
+	syncThemeColors(settings)
 }
 
 // followsSystem reports whether the app has not chosen an appearance, and
